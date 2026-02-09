@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoring Verifikasi PJ</title>
+    <style>
+        body { font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 20px; background-color: #f8f9fa; color: #333; }
+        .container { max-width: 600px; margin: auto; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #1a73e8; margin-bottom: 5px; }
+        .update-info { text-align: center; font-size: 11px; color: #888; margin-bottom: 25px; }
+        
+        /* List Item Styling */
+        .item { 
+            background: #fff; 
+            margin-bottom: 15px; 
+            padding: 15px 20px; 
+            border-radius: 12px; 
+            border-left: 6px solid #d93025; 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.02);
+            font-size: 16px;
+            line-height: 1.5;
+            display: flex;
+            align-items: center;
+        }
+        .item strong { color: #d93025; margin: 0 4px; }
+        
+        /* Footer Total */
+        .total-box { 
+            margin-top: 30px; 
+            padding: 20px; 
+            background: #fdf2f2; 
+            border-radius: 15px; 
+            text-align: center; 
+            border: 1px solid #fee2e2; 
+        }
+        .total-label { font-size: 13px; color: #777; font-weight: bold; text-transform: uppercase; }
+        .total-val { font-size: 42px; color: #d93025; font-weight: 900; display: block; }
+        
+        /* Loading & Error State */
+        .loader { text-align: center; padding: 40px; color: #1a73e8; font-style: italic; }
+        .error-msg { color: #d93025; text-align: center; padding: 20px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>📊 Update Verifikasi PJ</h2>
+    <div id="status" class="update-info">Menghubungkan ke Spreadsheet...</div>
+
+    <div style="margin-bottom: 15px;">
+        <select id="sheetFilter" onchange="renderData()" 
+            style="width:100%; padding:10px; border-radius:10px; border:1px solid #ddd;">
+            <option value="ALL">Semua Sheet</option>
+            <option value="Sheet 11">Sheet 11</option>
+            <option value="Sheet 12">Sheet 12</option>
+            <option value="Sheet 5">Sheet 5</option>
+        </select>
+    </div>
+
+    <div id="data-list">
+        <div class="loader">Mengambil data terbaru...</div>
+    </div>
+    
+    <div class="total-box">
+        <span class="total-label">Total Belum Diverifikasi</span>
+        <span id="grand-total" class="total-val">0</span>
+    </div>
+</div>
+
+<script>
+const daftarSheet = [
+    { nama: 'Sheet 11', url: 'https://docs.google.com/spreadsheets/d/11sCGVAseN3Dlbs-hOUGsdt_1YMDIbKq2WXgp73Da7JQ/edit?gid=1513091440' },
+    { nama: 'Sheet 12', url: 'https://docs.google.com/spreadsheets/d/11sCGVAseN3Dlbs-hOUGsdt_1YMDIbKq2WXgp73Da7JQ/edit?gid=2137292132#gid=2137292132' },
+    { nama: 'Sheet 5', url: 'https://docs.google.com/spreadsheets/d/11sCGVAseN3Dlbs-hOUGsdt_1YMDIbKq2WXgp73Da7JQ/edit?gid=387009347#gid=387009347' }
+];
+
+let allData = []; // 🔥 penampung semua data
+
+function convertToCsvUrl(url) {
+    const base = url.split('/edit')[0];
+    const gid = url.split('gid=')[1];
+    return `${base}/export?format=csv&gid=${gid}`;
+}
+
+async function fetchData() {
+    const statusDisplay = document.getElementById('status');
+    allData = [];
+
+    for (const sheet of daftarSheet) {
+        try {
+            const response = await fetch(convertToCsvUrl(sheet.url));
+            if (!response.ok) continue;
+
+            const rows = (await response.text()).split(/\r?\n/);
+
+            for (let i = 1; i < rows.length; i++) {
+                const cols = rows[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+                if (cols.length < 8) continue;
+
+                const indikator = cols[0].replace(/"/g, '').trim();
+                const nilai = parseInt(cols[7]) || 0;
+
+                if (indikator && indikator.toLowerCase() !== 'semua' && nilai > 0) {
+                    allData.push({
+                        sheet: sheet.nama,
+                        indikator,
+                        nilai
+                    });
+                }
+            }
+        } catch (e) {
+            console.error(sheet.nama, e);
+        }
+    }
+
+    statusDisplay.innerText =
+        "Terakhir Sinkron: " + new Date().toLocaleTimeString('id-ID');
+    renderData();
+}
+
+function renderData() {
+    const filter = document.getElementById('sheetFilter').value;
+    const listContainer = document.getElementById('data-list');
+    const totalDisplay = document.getElementById('grand-total');
+
+    let filtered = filter === 'ALL'
+        ? allData
+        : allData.filter(d => d.sheet === filter);
+
+    if (filtered.length === 0) {
+        listContainer.innerHTML =
+            `<div class="loader">📭 Data tidak ditemukan</div>`;
+        totalDisplay.innerText = "0";
+        return;
+    }
+
+    let html = "";
+    let total = 0;
+
+    filtered.forEach(d => {
+        html += `
+            <div class="item">
+                <span>[${d.sheet}] 
+                <strong>${d.indikator.toUpperCase()}</strong>
+                belum melakukan verif PJ sebanyak
+                <strong>${d.nilai}</strong></span>
+            </div>
+        `;
+        total += d.nilai;
+    });
+
+    listContainer.innerHTML = html;
+    totalDisplay.innerText = total.toLocaleString('id-ID');
+}
+
+// init
+fetchData();
+setInterval(fetchData, 60000);
+</script>
+
+</body>
+</html>
